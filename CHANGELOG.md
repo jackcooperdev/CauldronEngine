@@ -8,6 +8,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-24
+
+### Added
+
+- `./watcher` export, used to watch the game process on Windows
+- `buildCommand` in the launch builder, which returns the Java path, arguments and environment used to start the game
+- `downloadCompressed` in file tools
+- `compressed` (LZMA download) on queue items
+
+### Changed
+
+- **Breaking:** Node.js 20.19, 22.12 or later is required
+- **Breaking:** apps packaged as a single executable (such as with `pkg`) must load the `./watcher` export when
+  `CAULDRON_WATCHER` is set, or the game will not start on Windows
+- `startGame` starts Java directly instead of writing a launch script to `.temp`
+- Java files are downloaded LZMA compressed where Mojang provides it, using `lzma1`
+- Up to 128 files are downloaded at once
+- Java files are downloaded first, and the Java and asset manifests are fetched in parallel
+- Failed downloads are tried up to 5 times (previously 50), with a growing delay. Most `4xx` errors are not retried
+- Cached `version.ce` files are rebuilt
+
+### Fixed
+
+- A file that never matches its checksum being downloaded forever. Installing now fails after 3 tries
+- Files listed more than once in a queue being downloaded at the same time
+
+### Security
+
+- Demo accounts (`{ "demo": true }`) not being started in demo mode
+- The launch command, including the access token, is no longer written to a file
+
 ## [0.16.0] - 2026-10-31
 
 ### Added
@@ -522,7 +553,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial release
 
-[unreleased]: https://github.com/jackcooperdev/CauldronEngine/compare/0.15.0...HEAD
+[unreleased]: https://github.com/jackcooperdev/CauldronEngine/compare/0.17.0...HEAD
+[0.17.0]: https://github.com/jackcooperdev/CauldronEngine/compare/0.16.0...0.17.0
 [0.16.0]: https://github.com/jackcooperdev/CauldronEngine/compare/0.15.0...0.16.0
 [0.15.0]: https://github.com/jackcooperdev/CauldronEngine/compare/0.14.1...0.15.0
 [0.14.1]: https://github.com/jackcooperdev/CauldronEngine/compare/0.14.0...0.14.1

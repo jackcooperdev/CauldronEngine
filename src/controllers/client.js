@@ -4,7 +4,7 @@ const { getOperatingSystem, grabPath } = require('../tools/compatibility');
 const { createUUID } = require('../tools/fileTools');
 const { getCEObject } = require('./manifest');
 const { verifyInstallation } = require('./queue');
-const { logInjector, buildJVMRules, buildGameRules, buildFile } = require('../tools/launchBuilder');
+const { logInjector, buildJVMRules, buildGameRules, buildFile, buildCommand } = require('../tools/launchBuilder');
 const { startLegacyLogging, EXIT_MARKER } = require('../tools/legacyLogger');
 const path = require('path')
 const JSZip = require('jszip');
@@ -69,32 +69,38 @@ async function startGame(version, loaderInfo, authInfo, overrides) {
                 }
             }
 
-            // Build Launch Script
-            const launchPath = await buildFile(SPEC_FILE, CE_OBJECT.jreVersion, validRules, gameRules);
+            const { javaPath, args, env } = buildCommand(SPEC_FILE, CE_OBJECT.jreVersion, validRules, gameRules);
+            if (getOperatingSystem() !== "windows") fs.chmodSync(javaPath, 0o755);
 
-            // Launch Game
-            const isWindows = getOperatingSystem() === 'windows';
-            const dirToDelete = path.join(CAULDRON_PATH, '.temp')
+            const tempDir = path.join(CAULDRON_PATH, ".temp");
 
-            const redirect = rawLog ? ` >> "${rawLog}" 2>&1` : '';
-            const exitMark = rawLog
-                ? (isWindows ? ` & echo ${EXIT_MARKER}>> "${rawLog}"` : `; echo "${EXIT_MARKER}" >> "${rawLog}"`)
-                : '';
-
-            const winCommand = `cd /d "${launchDirectory}" && call "${launchPath}"${redirect}${exitMark} & cd /d "%TEMP%" & rmdir /s /q "${dirToDelete}"`;
-            const child = isWindows
-                ? spawn('cmd', ['/d', '/s', '/c', `"${winCommand}"`], {
-                    windowsVerbatimArguments: true,
+            if (getOperatingSystem() !== "windows") {
+                const AFTER_GAME = `
+        tmp=$1 log=$2 mark=$3
+        shift 3
+        "$@" >> "$log" 2>&1
+        echo "$mark" >> "$log"
+        rm -rf "$tmp"
+    `;
+                spawn("sh", ["-c", AFTER_GAME, "sh", tempDir, rawLog ?? "/dev/null", EXIT_MARKER, javaPath, ...args], {
+                    cwd: launchDirectory,
+                    env,
                     detached: true,
-                    stdio: 'ignore',
+                    stdio: "ignore",
+                }).unref();
+            } else {
+                const watcher = spawn(process.execPath, [path.join(__dirname, "../tools/gameWatcher.js")], {
+                    detached: true,
                     windowsHide: true,
-                })
-                : spawn('sh', ['-c', `cd "${launchDirectory}" && "${launchPath}"${redirect}${exitMark}; cd / && rm -rf "${dirToDelete}"`], {
-                    detached: true,
-                    stdio: 'ignore'
+
+                    stdio: ["pipe", "ignore", "ignore"],
+                    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", CAULDRON_WATCHER: "1" },
                 });
-            child.unref();
-            if (rawLog) startLegacyLogging(rawLog);
+                watcher.stdin.end(JSON.stringify({
+                    javaPath, args, env, cwd: launchDirectory, rawLog, tempDir, exitMarker: EXIT_MARKER,
+                }));
+                watcher.unref();
+            }
             resolve(sessionID);
 
 
@@ -142,15 +148,19 @@ async function installGame(version, loaderInfo) {
             cauldronLogger.debug(`Session ID: ${SESSION_ID}`);
 
 
+            let mark = Date.now();
             const CE_OBJECT = await getCEObject(installObject);
+            cauldronLogger.debug(`getCEObject took ${Date.now() - mark}ms`);
 
             // Check For Java Installation
             let expectedJavaLoc = path.join(grabPath(), 'jvm', CE_OBJECT.jreVersion)
             if (!fs.existsSync(expectedJavaLoc)) {
-                CE_OBJECT.installQueue = [...CE_OBJECT.installQueue, ...CE_OBJECT.javaQueue];
+                CE_OBJECT.installQueue = [...CE_OBJECT.javaQueue, ...CE_OBJECT.installQueue];
             }
 
+            mark = Date.now();
             await verifyInstallation(CE_OBJECT.installQueue);
+            cauldronLogger.debug(`verifyInstallation took ${Date.now() - mark}ms`);
 
 
             // Perform Post Actions

@@ -39,6 +39,8 @@ async function checkManifest(fileName, url, type, noSave, vanMan, lodMan) {
                     const downloadedFile = await downloadManifest(url, path.join(CAULDRON_PATH, fileName), type, noSave);
                     resolve(downloadedFile);
                 } catch (err) {
+                    cauldronLogger.debug(url)
+                    cauldronLogger.debug(err)
                     reject(`This Profile either do3es not exist or is not supported`);
                 }
             } else {
@@ -220,20 +222,26 @@ async function getCEObject(installObject) {
             installQueue.push(javaEntryObject)
 
             // Java
-            const jvmMeta = await checkManifest(path.join("jvm", "jvm-core.json"), "https://piston-meta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json", "java");
-            const jvmCompat = await checkCompat(createdManifest.javaVersion.component, jvmMeta, createdManifest.javaVersion.forceCompat);
-            if (!jvmCompat) return reject("Version Not Supported on " + osCurrent);
-            let extra = '';
-            if (createdManifest.javaVersion.forceCompat && getOperatingSystem() === 'osx') {
-                extra = '-compat';
-            }
-            const jvmMani = await checkManifest(path.join("jvm", `${createdManifest.javaVersion.component}${extra}.json`), jvmCompat[0].manifest.url, "java");
-            let jvmQueue = await convertJVM(`${createdManifest.javaVersion.component}${extra}`, jvmMani);
-            ceObject.jreVersion = `${createdManifest.javaVersion.component}${extra}`
-            // Assets
-            const assetMani = await checkManifest(path.join("assets", "indexes", `${createdManifest.assets}.json`), createdManifest.assetIndex.url, "assetIndex");
-            const assetType = ["legacy", "pre-1.6"].includes(createdManifest.assets) ? createdManifest.assets : "assets";
-            const assetsQueue = await convertAssetsAll(assetMani, assetType)
+            const loadJava = async () => {
+                const jvmMeta = await checkManifest(path.join("jvm", "jvm-core.json"), "https://piston-meta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json", "java");
+                const { component, forceCompat } = createdManifest.javaVersion;
+                const jvmCompat = await checkCompat(component, jvmMeta, forceCompat);
+                if (!jvmCompat) throw "Version Not Supported on " + osCurrent;
+
+                const name = component + (forceCompat && getOperatingSystem() === 'osx' ? '-compat' : '');
+                const jvmMani = await checkManifest(path.join("jvm", `${name}.json`), jvmCompat[0].manifest.url, "java");
+                return { name, queue: await convertJVM(name, jvmMani) };
+            };
+
+            const loadAssets = async () => {
+                const assetMani = await checkManifest(path.join("assets", "indexes", `${createdManifest.assets}.json`), createdManifest.assetIndex.url, "assetIndex");
+                const assetType = ["legacy", "pre-1.6"].includes(createdManifest.assets) ? createdManifest.assets : "assets";
+                return convertAssetsAll(assetMani, assetType);
+            };
+
+            const [java, assetsQueue] = await Promise.all([loadJava(), loadAssets()]);
+            const jvmQueue = java.queue;
+            ceObject.jreVersion = java.name;
 
             // Libraries
             const ids = createdManifest.libraries.map((lib) => lib.name);

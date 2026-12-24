@@ -1,5 +1,5 @@
 const Promise = require("bluebird");
-const { download, validate } = require("../tools/fileTools.js");
+const { download, validate, downloadCompressed } = require("../tools/fileTools.js");
 const { cauldronLogger } = require("../tools/logger.js");
 const fs = require("fs");
 const path = require("path");
@@ -40,40 +40,41 @@ function getGroup(item, root) {
 }
 
 async function checkDownloadAndCheck(item, onDownload) {
-    return new Promise(async (resolve, reject) => {
+    let validateItem = await validate(item);
+    if (typeof validateItem != "object") return "pass";
+    onDownload?.();
+
+    if (item.compressed) {
         try {
-            let validateItem = await validate(item);
-
-
-            while (typeof validateItem == "object") {
-                if (onDownload) {
-                    onDownload();
-                }
-                let out = await download(validateItem.origin, validateItem.destination, validateItem.fileName);
-                if (!out) {
-                    return reject(`File Not Found: ${validateItem.origin}`);
-                }
-
-
-                validateItem = await validate(item);
-                const CURRENT_OPERATING_SYSTEM = getOperatingSystem();
-
-                // Make jars (and extracted binaries) executable on linux and macos
-                if (CURRENT_OPERATING_SYSTEM !== 'windows' && (item.fileName.includes('.jar') || item.isExecutable)) {
-                    fs.chmodSync(path.join(item.destination, item.fileName), 0o755);
-                }
-
-                
-            }
-            resolve("pass");
+            await downloadCompressed(item);
         } catch (e) {
-            reject(e);
+            cauldronLogger.debug(`Compressed download failed: ${item.fileName}: ${e.message ?? e}`);
         }
-    });
+        validateItem = await validate(item);
+    }
+
+    // Normal download, also the fallback if the compressed one failed
+    let tries = 0;
+    while (typeof validateItem == "object") {
+        if (++tries > 3) throw `Checksum mismatch: ${item.origin}`;
+        if (!await download(item.origin, item.destination, item.fileName)) {
+            throw `File Not Found: ${item.origin}`;
+        }
+        validateItem = await validate(item);
+    }
+
+    // Outside the loop, so unpacked files are made executable too
+    if (getOperatingSystem() !== "windows" && (item.fileName.includes(".jar") || item.isExecutable)) {
+        fs.chmodSync(path.join(item.destination, item.fileName), 0o755);
+    }
+    return "pass";
 }
 
 async function verifyInstallation(queue, isAssetDownload, label = "Downloading Files") {
     return new Promise(async (resolve, reject) => {
+        queue = [...new Map(queue.map(item =>
+            [path.join(item.destination, item.fileName), item]
+        )).values()];
         const root = path.resolve(grabPath()) + path.sep;
         const itemGroups = queue.map(item => getGroup(item, root));
         const progress = createProgressBar(label, GROUPS.map(name => ({
@@ -81,10 +82,7 @@ async function verifyInstallation(queue, isAssetDownload, label = "Downloading F
             total: itemGroups.filter(group => group === name).length,
         })));
         try {
-            let concurrency = queue.length / 2;
-            if (isAssetDownload) {
-                concurrency = queue.length / 2;
-            }
+            const concurrency = 128;
             const procQueue = await Promise.map(queue, async (item, index) => {
                 let downloaded = false;
                 const result = await checkDownloadAndCheck(item, () => downloaded = true);

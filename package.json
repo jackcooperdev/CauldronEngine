@@ -1,6 +1,6 @@
 {
   "name": "@jackcooperdev/cauldronengine",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "readme": "README.md",
   "type": "commonjs",
   "repository": {
@@ -19,6 +19,7 @@
     "./queue": "./src/controllers/queue.js",
     "./online": "./src/tools/checkConnection.js",
     "./compat": "./src/tools/compatibility.js",
+    "./watcher": "./src/tools/gameWatcher.js",
     "./fileTools": "./src/tools/fileTools.js",
     "./launchbuild": "./src/tools/launchBuilder.js",
     "./logger": "./src/tools/logger.js"
@@ -32,6 +33,7 @@
     "consola": "^3.4.2",
     "jszip": "^3.10.2",
     "jwt-decode": "^4.0.0",
+    "lzma1": "^0.8.0",
     "nodejs-file-downloader": "^4.13.0"
   }
 }

@@ -213,14 +213,15 @@ async function convertJVM(name, jvmMani) {
 
                 if (temp.type === 'file') {
                     const downloadPath = path.join(CAULDRON_PATH, "jvm", name, file);
-                    const downUrl = temp.downloads.raw.url;
+                    const { raw, lzma } = temp.downloads;
 
                     returnQueue.push({
-                        origin: downUrl,
+                        origin: raw.url,
                         destination: path.dirname(downloadPath),
-                        sha1: temp.downloads.raw.sha1,
+                        sha1: raw.sha1,
                         isExecutable: temp.executable,
                         fileName: path.basename(file),
+                        ...(lzma && { compressed: { origin: lzma.url, sha1: lzma.sha1 } }),
                     });
                 }
 
