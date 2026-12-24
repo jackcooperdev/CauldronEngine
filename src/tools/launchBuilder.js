@@ -156,7 +156,7 @@ async function buildGameRules(manifest, loggedUser, overrides) {
         };
         if (typeof loggedUser === "object") {
             if (loggedUser.demo) {
-                demoMode = false; // Change Before Release
+                demoMode = true;
             } else {
                 gameVars.access_token = loggedUser.token;
                 gameVars.username = loggedUser.accountData.pfd[0].name;
@@ -385,5 +385,18 @@ async function buildFile(manifest, jreVersion, validRules, gameRules) {
         return scriptPath;
     }
 }
+function buildCommand(manifest, jreVersion, validRules, gameRules) {
+    const home = path.join(grabPath(), "jvm", jreVersion);
+    const javaPath = osCurrent === "darwin"
+        ? path.join(home, "jre.bundle", "Contents", "Home", "bin", "java")
+        : path.join(home, "bin", osCurrent === "win32" ? "javaw" : "java");
 
-module.exports = { buildJVMRules, buildGameRules, buildFile, logInjector, buildLaunchScript };
+    const jvm = validRules.filter(Boolean);
+    const env = { ...process.env };
+    const cp = jvm.indexOf("-cp");
+    if (cp !== -1) env.CLASSPATH = jvm.splice(cp, 2)[1]; // keeps the command short
+
+    return { javaPath, args: [...jvm, manifest.mainClass, ...gameRules], env };
+}
+
+module.exports = { buildJVMRules, buildGameRules, buildFile, logInjector, buildLaunchScript, buildCommand };

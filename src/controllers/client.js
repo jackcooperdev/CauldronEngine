@@ -4,7 +4,7 @@ const { getOperatingSystem, grabPath } = require('../tools/compatibility');
 const { createUUID } = require('../tools/fileTools');
 const { getCEObject } = require('./manifest');
 const { verifyInstallation } = require('./queue');
-const { logInjector, buildJVMRules, buildGameRules, buildFile } = require('../tools/launchBuilder');
+const { logInjector, buildJVMRules, buildGameRules, buildFile, buildCommand } = require('../tools/launchBuilder');
 const { startLegacyLogging, EXIT_MARKER } = require('../tools/legacyLogger');
 const path = require('path')
 const JSZip = require('jszip');
@@ -69,32 +69,24 @@ async function startGame(version, loaderInfo, authInfo, overrides) {
                 }
             }
 
-            // Build Launch Script
-            const launchPath = await buildFile(SPEC_FILE, CE_OBJECT.jreVersion, validRules, gameRules);
+            const { javaPath, args, env } = buildCommand(SPEC_FILE, CE_OBJECT.jreVersion, validRules, gameRules);
+            if (getOperatingSystem() !== "windows") fs.chmodSync(javaPath, 0o755);
 
-            // Launch Game
-            const isWindows = getOperatingSystem() === 'windows';
-            const dirToDelete = path.join(CAULDRON_PATH, '.temp')
+            const log = rawLog ? fs.openSync(rawLog, "a") : "ignore";
+            const child = spawn(javaPath, args, {
+                cwd: launchDirectory,
+                env,
+                detached: true,
+                stdio: ["ignore", log, log],
+            });
+            if (rawLog) fs.closeSync(log);
 
-            const redirect = rawLog ? ` >> "${rawLog}" 2>&1` : '';
-            const exitMark = rawLog
-                ? (isWindows ? ` & echo ${EXIT_MARKER}>> "${rawLog}"` : `; echo "${EXIT_MARKER}" >> "${rawLog}"`)
-                : '';
-
-            const winCommand = `cd /d "${launchDirectory}" && call "${launchPath}"${redirect}${exitMark} & cd /d "%TEMP%" & rmdir /s /q "${dirToDelete}"`;
-            const child = isWindows
-                ? spawn('cmd', ['/d', '/s', '/c', `"${winCommand}"`], {
-                    windowsVerbatimArguments: true,
-                    detached: true,
-                    stdio: 'ignore',
-                    windowsHide: true,
-                })
-                : spawn('sh', ['-c', `cd "${launchDirectory}" && "${launchPath}"${redirect}${exitMark}; cd / && rm -rf "${dirToDelete}"`], {
-                    detached: true,
-                    stdio: 'ignore'
-                });
+            child.on("error", e => cauldronLogger.error(`Could not start Java: ${e.message}`));
+            child.on("exit", () => {
+                if (rawLog) fs.appendFileSync(rawLog, `${EXIT_MARKER}\n`);
+                fs.rmSync(path.join(CAULDRON_PATH, ".temp"), { recursive: true, force: true });
+            });
             child.unref();
-            if (rawLog) startLegacyLogging(rawLog);
             resolve(sessionID);
 
 
