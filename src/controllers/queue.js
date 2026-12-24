@@ -1,5 +1,5 @@
 const Promise = require("bluebird");
-const { download, validate } = require("../tools/fileTools.js");
+const { download, validate, downloadCompressed } = require("../tools/fileTools.js");
 const { cauldronLogger } = require("../tools/logger.js");
 const fs = require("fs");
 const path = require("path");
@@ -82,7 +82,7 @@ async function verifyInstallation(queue, isAssetDownload, label = "Downloading F
             total: itemGroups.filter(group => group === name).length,
         })));
         try {
-            const concurrency = 32;
+            const concurrency = 128;
             const procQueue = await Promise.map(queue, async (item, index) => {
                 let downloaded = false;
                 const result = await checkDownloadAndCheck(item, () => downloaded = true);

@@ -2,6 +2,7 @@ const Downloader = require("nodejs-file-downloader");
 const fs = require("fs");
 const path = require("path");
 const checksum = require("checksum");
+const { decompressAsync } = require('lzma1')
 const { checkInternet } = require("./checkConnection.js");
 const crypto = require('crypto')
 const RESOURCES_PATH = process.env.RESOURCE_SERVER || "https://resources.cauldronmc.com"
@@ -18,10 +19,18 @@ let injector = {
     })(),
 };
 
+let online = null;
 
+function isOnline() {
+    online ??= checkInternet().then(result => {
+        if (!result) online = null; // don't remember "offline"
+        return result;
+    });
+    return online;
+}
 async function download(url, location, fileName) {
     return new Promise(async (resolve, reject) => {
-        if (await checkInternet()) {
+        if (await isOnline()) {
             url = injector.create(url, { resourcePath: RESOURCES_PATH })
             let attempt = 0;
             const downloader = new Downloader({
@@ -38,6 +47,7 @@ async function download(url, location, fileName) {
                 await downloader.download(); //Downloader.download() resolves with some useful properties.
                 resolve(true);
             } catch (error) {
+                online = null;
                 resolve(false);
             }
         } else {
@@ -47,7 +57,6 @@ async function download(url, location, fileName) {
 }
 
 async function downloadCompressed(item) {
-    const { decompressAsync } = await import("lzma1");
     const packedName = `${item.fileName}.lzma`;
     const packedPath = path.join(item.destination, packedName);
 

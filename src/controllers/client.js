@@ -142,15 +142,19 @@ async function installGame(version, loaderInfo) {
             cauldronLogger.debug(`Session ID: ${SESSION_ID}`);
 
 
+            let mark = Date.now();
             const CE_OBJECT = await getCEObject(installObject);
+            cauldronLogger.debug(`getCEObject took ${Date.now() - mark}ms`);
 
             // Check For Java Installation
             let expectedJavaLoc = path.join(grabPath(), 'jvm', CE_OBJECT.jreVersion)
             if (!fs.existsSync(expectedJavaLoc)) {
-                CE_OBJECT.installQueue = [...CE_OBJECT.installQueue, ...CE_OBJECT.javaQueue];
+                CE_OBJECT.installQueue = [...CE_OBJECT.javaQueue, ...CE_OBJECT.installQueue];
             }
 
+            mark = Date.now();
             await verifyInstallation(CE_OBJECT.installQueue);
+            cauldronLogger.debug(`verifyInstallation took ${Date.now() - mark}ms`);
 
 
             // Perform Post Actions
