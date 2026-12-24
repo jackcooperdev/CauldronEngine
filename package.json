@@ -19,6 +19,7 @@
     "./queue": "./src/controllers/queue.js",
     "./online": "./src/tools/checkConnection.js",
     "./compat": "./src/tools/compatibility.js",
+    "./watcher": "./src/tools/gameWatcher.js",
     "./fileTools": "./src/tools/fileTools.js",
     "./launchbuild": "./src/tools/launchBuilder.js",
     "./logger": "./src/tools/logger.js"

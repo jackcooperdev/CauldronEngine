@@ -72,21 +72,35 @@ async function startGame(version, loaderInfo, authInfo, overrides) {
             const { javaPath, args, env } = buildCommand(SPEC_FILE, CE_OBJECT.jreVersion, validRules, gameRules);
             if (getOperatingSystem() !== "windows") fs.chmodSync(javaPath, 0o755);
 
-            const log = rawLog ? fs.openSync(rawLog, "a") : "ignore";
-            const child = spawn(javaPath, args, {
-                cwd: launchDirectory,
-                env,
-                detached: true,
-                stdio: ["ignore", log, log],
-            });
-            if (rawLog) fs.closeSync(log);
+            const tempDir = path.join(CAULDRON_PATH, ".temp");
 
-            child.on("error", e => cauldronLogger.error(`Could not start Java: ${e.message}`));
-            child.on("exit", () => {
-                if (rawLog) fs.appendFileSync(rawLog, `${EXIT_MARKER}\n`);
-                fs.rmSync(path.join(CAULDRON_PATH, ".temp"), { recursive: true, force: true });
-            });
-            child.unref();
+            if (getOperatingSystem() !== "windows") {
+                const AFTER_GAME = `
+        tmp=$1 log=$2 mark=$3
+        shift 3
+        "$@" >> "$log" 2>&1
+        echo "$mark" >> "$log"
+        rm -rf "$tmp"
+    `;
+                spawn("sh", ["-c", AFTER_GAME, "sh", tempDir, rawLog ?? "/dev/null", EXIT_MARKER, javaPath, ...args], {
+                    cwd: launchDirectory,
+                    env,
+                    detached: true,
+                    stdio: "ignore",
+                }).unref();
+            } else {
+                const watcher = spawn(process.execPath, [path.join(__dirname, "../tools/gameWatcher.js")], {
+                    detached: true,
+                    windowsHide: true,
+
+                    stdio: ["pipe", "ignore", "ignore"],
+                    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", CAULDRON_WATCHER: "1" },
+                });
+                watcher.stdin.end(JSON.stringify({
+                    javaPath, args, env, cwd: launchDirectory, rawLog, tempDir, exitMarker: EXIT_MARKER,
+                }));
+                watcher.unref();
+            }
             resolve(sessionID);
 
 

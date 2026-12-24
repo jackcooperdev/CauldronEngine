@@ -39,6 +39,8 @@ async function checkManifest(fileName, url, type, noSave, vanMan, lodMan) {
                     const downloadedFile = await downloadManifest(url, path.join(CAULDRON_PATH, fileName), type, noSave);
                     resolve(downloadedFile);
                 } catch (err) {
+                    cauldronLogger.debug(url)
+                    cauldronLogger.debug(err)
                     reject(`This Profile either do3es not exist or is not supported`);
                 }
             } else {
