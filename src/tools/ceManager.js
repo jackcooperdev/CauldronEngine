@@ -3,7 +3,7 @@ const fs = require('fs');
 const zlib = require('zlib');
 const path = require('path');
 const oneOf = (...types) => ({ [ONE_OF]: types }); const ONE_OF = Symbol('oneOf');
-const MANIFEST_VERSION = 7;
+const MANIFEST_VERSION = 8;
 const MAGIC = Buffer.from('CMAN');
 const HEADER_LEN = MAGIC.length + 2;
 const IV_LEN = 12;
@@ -88,6 +88,7 @@ const FILE_ENTRY = {
     fileName: 'string',
     origin: 'string',
     sha1: 'string',
+    'compressed?':{origin:'string',sha1:'string'},
     'id?': 'string',
     'size?': 'number',
     'url?': 'string',

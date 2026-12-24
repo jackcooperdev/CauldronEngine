@@ -32,6 +32,7 @@
     "consola": "^3.4.2",
     "jszip": "^3.10.2",
     "jwt-decode": "^4.0.0",
+    "lzma1": "^0.8.0",
     "nodejs-file-downloader": "^4.13.0"
   }
 }
